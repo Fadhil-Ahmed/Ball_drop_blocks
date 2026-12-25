@@ -1,0 +1,214 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[a4paper,top=1.65cm,bottom=1.6cm,left=1.9cm,right=1.9cm,footskip=20pt]{geometry}
+\usepackage{lmodern,amsmath,amssymb,graphicx,booktabs,xcolor,titlesec}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{143953}
+\definecolor{accent}{HTML}{006C69}
+\titleformat{\section}{\large\sffamily\bfseries\color{ink}}{\thesection}{0.55em}{}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\setlength{\emergencystretch}{1.5em}
+\newcommand{\Cd}{C_d}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\unit}[1]{\,\mathrm{#1}}
+\newcommand{\lead}[1]{\textcolor{accent}{\textbf{#1}}}
+\newcommand{\pagehead}[1]{%
+  {\small\sffamily\bfseries\color{ink}Modeling and System Identification\hfill #1\par}
+  \vspace{3pt}{\color{accent}\hrule height 0.8pt}\vspace{6pt}}
+\raggedbottom
+
+% Replace the team list and repository address before submission.
+\newcommand{\team}{First Name (1234567), Second Name (1234567), Third Name (1234567)}
+\newcommand{\repo}{https://github.com/Fadhil-Ahmed/Ball_drop_blocks}
+% Place the two original figures in report_figures/ beside this source.
+% In their absence the report uses numerical examples from the supplied data.
+
+\begin{document}
+\pagehead{Video measurements and model}
+
+{\centering
+{\fontsize{14}{17}\selectfont\bfseries Estimating the Drag Coefficient of a Falling Paper Ball from Video\par}
+{\small \team\par}
+{\small Code\enspace\url{\repo}\par}
+}
+
+\section{What the camera measures}
+We filmed three drops of the same crumpled paper ball with a fixed phone camera at about
+60 frames per second. The ball started from rest above the visible area. We use its motion
+between two strips of tape to estimate air drag. Since the video shows only the middle
+of the fall, we also estimate when and where the ball was released.
+
+For each video, we estimated the stationary background by taking the median of each
+pixel across frames. After subtracting the background, we tracked the centre of the
+largest moving region away from the image edges. Each retained frame gives one pair
+$(t_i,y_i)$ of time in seconds and vertical position in pixels. Pixel coordinates increase
+downward. We corrected small timestamp errors by fitting a line to the frame times.
+
+The tape centres are $L=1.0\unit{m}$ apart. Their pixel coordinates give the scale
+$S=(y_{\rm low}-y_{\rm up})/L$. We kept ball centres more than one ball diameter
+inside both tape boundaries to limit errors from overlap.
+
+\IfFileExists{report_figures/detection.png}{%
+  \noindent\begin{minipage}{\linewidth}\centering
+  \includegraphics[width=.83\linewidth,height=3.3cm,keepaspectratio]{report_figures/detection.png}\par
+  {\small\textbf{Tracking.} Magenta marks the tapes. Red crosses enter the fit.
+  Grey crosses show excluded positions.}
+  \end{minipage}\par
+}{%
+  \lead{Calibration example.} In the first video, the tapes are 949 pixels apart.
+  A downward shift of 95 pixels therefore corresponds to $95/949\simeq0.100\unit{m}$.
+  The first retained frame already shows the ball moving.\par
+}
+
+\section{From air drag to predicted pixel positions}
+Let $s$ be the distance fallen in metres and $v=\dot s$ the downward speed in
+$\mathrm{m/s}$. Gravity acts downward and air drag acts upward. For a constant projected
+area $A$ and quadratic drag, Newton's second law gives
+\[
+ m\dot v=mg-\tfrac12\rho\Cd A v^2,\qquad
+ \dot v=g-kv^2,\qquad
+ k=\frac{\rho\Cd A}{2m},\qquad A=\frac{\pi D^2}{4}.
+\]
+At release, $s(t_0)=v(t_0)=0$. Solving for $v$ and integrating it gives the distance fallen
+in metres. Multiplying by $S$ converts it to pixels, and adding the release coordinate $y_0$
+gives the position in the image. The complete model for frame $i$ is
+\[
+ \boxed{\;f_i(\theta)=y_0+S\,\frac{\ln\!\big(\cosh\big(\sqrt{gk}\,(t_i-t_0)\big)\big)}{k}\;},
+ \qquad \theta=(t_0,y_0,k)^\top.
+\]
+In short, $f_i=y_0+S s_i$ with distance fallen $s_i=\ln(\cosh z_i)/k$, $z_i=\sqrt{gk}\,T_i$ and time since release $T_i=t_i-t_0$.
+
+\par\begingroup\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+Role & Quantity & Dimension & Units \\
+\midrule
+Input & Frame times $\mathbf t=(t_i)_{i=1}^N$ & $N\times1$ & s \\
+Output (measured) & Vertical positions $\mathbf y=(y_i)_{i=1}^N$ & $N\times1$ & px \\
+Unknown (fitted) & Release time $t_0$, position $y_0$, drag $k$ & $3\times1$ & s, px, $\mathrm{m^{-1}}$ \\
+Fixed in each fit & $S=949$--$956$, \ $g=9.81$ & Scalar each & px/m, $\mathrm{m/s^2}$ \\
+Used to obtain $\Cd$ & $m=0.005$, \ $D=0.060$, \ $\rho=1.204$ & Scalar each & kg, m, $\mathrm{kg/m^3}$ \\
+\bottomrule
+\end{tabular*}\par\endgroup
+
+\section{Fitting one trajectory per video}
+For a drop with $N$ usable frames, the model produces $\mathbf f(\theta)\in\R^N$.
+Each residual $r_i=f_i(\theta)-y_i$ is a signed pixel error. We keep the measured pairs
+fixed and adjust the three parameters together by nonlinear least squares,
+\[
+ \hat\theta=\arg\min_{\theta}\ \tfrac12\|\mathbf r(\theta)\|_2^2
+ =\arg\min_{\theta}\ \tfrac12\sum_{i=1}^{N}\big[f_i(\theta)-y_i\big]^2,
+ \qquad \mathbf r(\theta)=\mathbf f(\theta)-\mathbf y\in\R^N .
+\]
+
+\lead{Starting guesses.} We first fit a parabola $a\tau_i^2+b\tau_i+c$ with
+$\tau_i=t_i-t_1$. Its fixed regressor matrix $X\in\R^{N\times3}$ has one row
+$X_{i,:}=[\,\tau_i^2,\ \tau_i,\ 1\,]$ per frame. Multiplying that row by
+$(a,b,c)^\top$ predicts the position. The parabola's vertex has zero velocity, so we
+use it to guess the release time and position. We initialize drag separately.
+\[
+ t_0^{(0)}=t_1-\frac{b}{2a},\qquad
+ y_0^{(0)}=c-\frac{b^2}{4a},\qquad k^{(0)}=0.1\unit{m^{-1}}.
+\]
+
+\newpage
+\fontsize{10}{11.6}\selectfont
+\pagehead{Parameter estimation and results}
+\section{How the Jacobian guides the fit}
+The drag model is nonlinear in $t_0$ and $k$. At each iteration, we ask how much
+each predicted position would change if we adjusted the parameters slightly.
+The \textbf{Jacobian} collects these sensitivities. Since the measurements are fixed,
+differentiating $r_i=f_i-y_i$ gives the same derivatives as differentiating $f_i$.
+\[
+ J(\theta)=\frac{\partial\mathbf r}{\partial\theta}
+ =
+ \begin{bmatrix}
+ \partial f_1/\partial t_0 & \partial f_1/\partial y_0 & \partial f_1/\partial k\\
+ \vdots & \vdots & \vdots\\
+ \partial f_N/\partial t_0 & \partial f_N/\partial y_0 & \partial f_N/\partial k
+ \end{bmatrix}
+ \in\R^{N\times3},\qquad
+ \mathbf r(\theta+\Delta\theta)\approx
+ \mathbf r(\theta)+J(\theta)\Delta\theta .
+\]
+
+\lead{Reading one row.} Each row describes one frame. Each column varies one parameter
+while holding the others fixed. With $v_i=\sqrt{g/k}\,\tanh z_i$, the model speed at
+$t_i$, row $i$ has three entries, one for each parameter,
+\[
+ J_{i,:}=\Big[\;
+ \underbrace{-S v_i}_{\partial f_i/\partial t_0}\,,\quad
+ \underbrace{\;1\;}_{\partial f_i/\partial y_0}\,,\quad
+ \underbrace{\tfrac{S}{k}\big(\tfrac12 T_i v_i-s_i\big)}_{\partial f_i/\partial k}
+ \;\Big].
+\]
+For example, $T_i=0.40\unit{s}$, $k=0.096\unit{m^{-1}}$ and $S=949\unit{px/m}$ (drop 1) give these local predictions.
+
+\par\begingroup\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+Column & Sensitivity & Small change & Predicted shift of the ball centre \\
+\midrule
+Release time $t_0$ & $-3547\unit{px/s}$ & $+0.001\unit{s}$ & $3.55$ px upward (less time to fall) \\
+Release position $y_0$ & $1\unit{px/px}$ & $+1\unit{px}$ & $1.00$ px downward in every frame \\
+Drag $k$ & $-180\unit{px\,m}$ & $+0.001\unit{m^{-1}}$ & $0.18$ px upward (stronger drag) \\
+\bottomrule
+\end{tabular*}\par\endgroup
+
+\lead{Updating the parameters.} $J$ acts as a local regressor matrix, with size $13\times3$ for
+drop 1. Solving the linearized least-squares problem gives the step from iteration $j$ to $j+1$,
+\[
+ \theta^{(j+1)}=\theta^{(j)}+\Delta\theta,\qquad
+ \Delta\theta=-\big(J^\top J+\lambda D\big)^{-1}J^\top\mathbf r(\theta^{(j)}).
+\]
+With $\lambda=0$ this is Gauss--Newton. SciPy's \texttt{curve\_fit} uses Levenberg--Marquardt, where
+$\lambda D$ (diagonal) limits the step, and estimates $J$ numerically. Starting at $k=0.01$, 0.3 or 0.6 gave the same $k$.
+
+\lead{Uncertainty.} Assuming independent, zero-mean pixel errors of equal variance,
+the approximate parameter covariance at the fit is
+$\widehat\Sigma=\frac{\|\mathbf r(\hat\theta)\|_2^2}{N-3}(J^\top J)^{-1}
+\in\R^{3\times3}$. Since $k$ comes third, its standard error is
+$\sqrt{\widehat\Sigma_{33}}$. These errors treat the calibration and ball properties as fixed.
+
+\section{Results and interpretation}
+We convert the fitted $k$ to the dimensionless coefficient $\Cd=2m\hat k/(\rho A)$.
+The table reports within-drop standard errors. RMSE measures the typical position
+error in pixels, $\|\mathbf r(\hat\theta)\|_2/\sqrt{N}$.
+
+\par\begingroup\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Drop & $N$ & $\hat t_0$ (s) & $\hat y_0$ (px) & $\hat k$ ($\mathrm{m^{-1}}$) & RMSE (px) & $\Cd$ \\
+\midrule
+IMG\_7983 & 13 & 0.811 & $-205.1$ & $0.096\pm0.007$ & 0.54 & $0.282\pm0.019$ \\
+IMG\_7984 & 14 & 0.123 & $-213.4$ & $0.205\pm0.003$ & 0.26 & $0.601\pm0.009$ \\
+IMG\_7985 & 15 & 0.136 & $-144.8$ & $0.152\pm0.003$ & 0.28 & $0.446\pm0.009$ \\
+\bottomrule
+\end{tabular*}\par\endgroup
+\par
+\IfFileExists{report_figures/fits_report.pdf}{%
+  \noindent\begin{minipage}{\linewidth}\centering
+  \includegraphics[width=.84\linewidth]{report_figures/fits_report.pdf}\par
+  {\small\textbf{Trajectories.} Distances and times use the fitted release as origin.
+  The dashed curves show free fall.}
+  \end{minipage}\par
+}{%
+  The negative release coordinates place the ball above the image at release. At
+  $0.50\unit{s}$ after release, the three fitted models predict that drag reduces the
+  distance fallen by 4.5, 9.1 and 6.9 cm, respectively, compared with free fall.\par
+}
+\lead{Across three drops, $\Cd=0.44\pm0.16$} (mean $\pm$ sample standard deviation).
+All position RMSEs are below 0.6 px, yet the estimates vary considerably between drops.
+The fitted release time and drag are strongly correlated (correlation about $-0.98$). Over the
+short visible interval, an earlier release can compensate for stronger drag.
+Filming the release would help distinguish these effects.
+
+Two simulated videos with $\Cd=0.60$ yielded 0.60 and 0.59. In the recordings, rotation
+may change the ball's projected area, and the unmeasured gap to the wall may bias $S$.
+We assumed a mass of 5 g for one A4 sheet and a nominal diameter of 6 cm.
+Both affect the conversion $\Cd\propto m/D^2$. Measuring both would help.
+\end{document}

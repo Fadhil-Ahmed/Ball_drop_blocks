@@ -1,0 +1,187 @@
+% Five slides for a five-minute talk: about one minute per slide.
+% The \note{...} after each slide is what to say. Notes are not shown in the PDF.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\definecolor{main}{RGB}{23,63,95}
+\definecolor{accent}{RGB}{192,57,43}
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{fg=main}
+\setbeamercolor{structure}{fg=main}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setbeamertemplate{footline}{\hfill\usebeamercolor[fg]{structure}\scriptsize
+  \insertframenumber\,/\,\inserttotalframenumber\hspace*{5mm}\vspace*{3mm}}
+\newcommand{\key}[1]{\textcolor{accent}{\textbf{#1}}}
+\newcommand{\Cd}{C_d}
+\newcommand{\R}{\mathbb{R}}
+
+% ---------------- TODO: FILL IN ----------------
+\newcommand{\team}{First Name, Second Name, Third Name}
+% -----------------------------------------------
+
+\begin{document}
+
+% ------------------------------------------------ 1
+\begin{frame}{How strongly does air slow down a paper ball?}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+  \textbf{Goal:} estimate the \key{drag coefficient $\Cd$} of a crumpled paper ball from video.
+  \bigskip
+
+  \textbf{Experiment}
+  \begin{itemize}
+    \item Ball released from rest, three drops
+    \item Fixed phone camera, about 60 frames per second
+    \item Two black tapes, 1\,m apart, give the scale
+  \end{itemize}
+  \bigskip
+
+  \textbf{Challenge:} the release is not in the video.
+  \bigskip\bigskip
+
+  {\small\textcolor{main}{\team}}
+\end{column}
+\begin{column}{0.36\textwidth}
+  \centering
+  \includegraphics[height=0.74\textheight]{report_figures/track.png}
+\end{column}
+\end{columns}
+\end{frame}
+\note{We want to know how strongly air slows down a falling paper ball. We dropped the ball
+three times and filmed it with a phone. The two tapes are one metre apart, so we can convert
+pixels to metres. The release is above the picture, so we do not know when or where the ball
+started. We have to estimate that too.}
+
+% ------------------------------------------------ 2
+\begin{frame}{From video frames to data}
+\centering
+\includegraphics[width=0.80\textwidth,height=0.50\textheight,keepaspectratio]{report_figures/detection.png}
+
+\medskip
+\begin{columns}[t]
+\begin{column}{0.47\textwidth}
+  \textbf{Detection with OpenCV}
+  \begin{itemize}
+    \item Median of all frames $\rightarrow$ background
+    \item Largest moving object $\rightarrow$ ball
+  \end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+  \textbf{Data for each drop}
+  \begin{itemize}
+    \item Times $t_i$ (s) and positions $y_i$ (px)
+    \item \key{13 to 15} positions between the tapes
+  \end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+\note{The median of all frames removes the ball and leaves the background. We subtract it from
+each frame, and the largest thing that moved is the ball. Its centre is the measured position.
+We only use the red crosses. Near the tapes, a black ball on a black tape is measured badly.
+Each drop gives 13 to 15 pairs of time and position.}
+
+% ------------------------------------------------ 3
+\begin{frame}{Model: gravity and quadratic drag}
+\[
+  \frac{dv}{dt} = g - k v^2, \qquad k = \frac{\rho\,\Cd A}{2m}
+\]
+Released from rest at $t_0$ and $y_0$, the ball is in the image at
+\[
+  \hat y(t;\theta) = y_0 + S\,\frac{\ln\cosh\!\left(\sqrt{gk}\,(t-t_0)\right)}{k}
+\]
+
+\medskip
+\centering
+\small
+\begin{tabular}{llll}
+\toprule
+ & Quantity & Dimension & Unit \\
+\midrule
+Input   & frame times $t$ & $\R^{N}$ & s \\
+Output  & ball positions $y$ & $\R^{N}$ & px \\
+\key{Unknown} & $\theta = (t_0,\,y_0,\,k)$: release time, release position, drag & $\R^{3}$ & s, px, $\mathrm{m^{-1}}$ \\
+Known   & scale $S \approx 950$, gravity $g = 9.81$ & $\R$ & px/m, $\mathrm{m/s^2}$ \\
+\bottomrule
+\end{tabular}
+\end{frame}
+\note{Gravity accelerates the ball and drag slows it down with the square of the speed. All
+unknown drag effects are in one number, k. Solving the equation from rest gives the log cosh
+formula. The scale S turns metres into pixels. We have three unknowns: when the ball was
+released, where it was released, and the drag k.}
+
+% ------------------------------------------------ 4
+\begin{frame}{Estimation: nonlinear least squares}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+  \[
+    \hat\theta = \arg\min_{\theta}\ \tfrac12\sum_{i=1}^{N}\left(\hat y(t_i;\theta) - y_i\right)^2
+  \]
+  \begin{enumerate}
+    \item \textbf{First guess:} fit a parabola. Zero slope gives $t_0$ and $y_0$. Set $k = 0.1$.
+    \item \textbf{Improve} with Gauss--Newton:
+      \[ \theta^{[j+1]} = \theta^{[j]} - (J^TJ)^{-1}J^TR \]
+    \item \textbf{Stop} when $\theta$ no longer changes.
+  \end{enumerate}
+  \smallskip
+  {\small Residuals $R = \hat y - y \in \R^{N}$\\[2pt]
+  Regressor matrix $J = \partial R/\partial\theta \in \R^{N\times 3}$\\[2pt]
+  Solved with SciPy \texttt{curve\_fit} (Levenberg--Marquardt)}
+\end{column}
+\begin{column}{0.42\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{report_figures/iterations.pdf}
+
+  {\scriptsize IMG\_7984. Stars: estimated release.}
+\end{column}
+\end{columns}
+\end{frame}
+\note{We look for the three values with the smallest squared error. The model is nonlinear, so
+we need a first guess. A parabola through the points shows roughly where the speed was zero.
+Gauss-Newton then replaces the model by a linear one, solves that, and repeats. The Jacobian
+J plays the role of the regressor matrix. The plot shows that the guess is far off, but three
+steps are enough.}
+
+% ------------------------------------------------ 5
+\begin{frame}{Result: $\Cd = 0.44 \pm 0.16$}
+\centering
+\includegraphics[width=0.90\textwidth]{report_figures/fits.pdf}
+
+\smallskip
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+  \small
+  \begin{tabular}{lccc}
+  \toprule
+  Drop & $k$ ($\mathrm{m^{-1}}$) & RMSE (px) & $\Cd$ \\
+  \midrule
+  IMG\_7983 & 0.096 & 0.54 & 0.28 \\
+  IMG\_7984 & 0.205 & 0.26 & 0.60 \\
+  IMG\_7985 & 0.152 & 0.28 & 0.45 \\
+  \bottomrule
+  \end{tabular}
+\end{column}
+\begin{column}{0.49\textwidth}
+  \small
+  \begin{itemize}
+    \item Close to a smooth sphere (0.4 to 0.5)
+    \item Good fits, but the \key{drops differ}: shape, distance from the wall
+    \item $t_0$ and $k$ are strongly correlated
+    \item \textbf{Next:} film the release, weigh the ball
+  \end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+\note{The fit matches every drop to about half a pixel. The mean drag coefficient is 0.44,
+close to a smooth sphere. The three drops differ much more than the fitting error, so the
+experiment is the limit, not the tracking. An earlier release with more drag looks almost the
+same as a later release with less drag. Filming the release would help most. Mass and diameter
+are assumed values. They change Cd but not k.}
+
+\end{document}
