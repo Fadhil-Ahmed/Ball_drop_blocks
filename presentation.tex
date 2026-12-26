@@ -136,17 +136,28 @@ released, where it was released, and the drag k.}
 \end{column}
 \begin{column}{0.42\textwidth}
   \centering
-  \includegraphics[width=\textwidth]{report_figures/iterations.pdf}
+  \includegraphics[width=0.92\textwidth]{report_figures/iterations.pdf}
 
-  {\scriptsize IMG\_7984. Stars: estimated release.}
+  {\scriptsize IMG\_7984. Stars: estimated release.\\[3pt]
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{@{}lcccc@{}}
+  \toprule
+   & $t_0$ (s) & $y_0$ (px) & $k$ (1/m) & RMSE (px) \\
+  \midrule
+  First guess & 0.027 & $-338.5$ & 0.100 & 286 \\
+  1 step      & 0.121 & $-176.5$ & 0.170 & 51 \\
+  2 steps     & 0.123 & $-213.2$ & 0.203 & 0.38 \\
+  3 steps     & 0.123 & $-213.3$ & 0.205 & \key{0.26} \\
+  \bottomrule
+  \end{tabular}}
 \end{column}
 \end{columns}
 \end{frame}
 \note{We look for the three values with the smallest squared error. The model is nonlinear, so
 we need a first guess. A parabola through the points shows roughly where the speed was zero.
 Gauss-Newton then replaces the model by a linear one, solves that, and repeats. The Jacobian
-J plays the role of the regressor matrix. The plot shows that the guess is far off, but three
-steps are enough.}
+J plays the role of the regressor matrix. The first guess has an RMS error of 286 pixels.
+After three steps it is only 0.26 pixels.}
 
 % ------------------------------------------------ 5
 \begin{frame}{Result: $\Cd = 0.44 \pm 0.16$}
